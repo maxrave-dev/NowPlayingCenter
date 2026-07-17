@@ -11,6 +11,12 @@
 #include <winrt/Windows.Storage.h>
 #include <iostream>
 
+// C++/WinRT's runtime imports (WINRT_IMPL_RoGetActivationFactory,
+// WINRT_IMPL_RoOriginateLanguageException, ...) resolve from the WindowsApp.lib
+// umbrella library; the .vcxproj only links the default desktop libs, so pull
+// it in here (LNK2001 on CI otherwise).
+#pragma comment(lib, "windowsapp")
+
 using namespace winrt;
 using namespace Windows::Media;
 using namespace Windows::Media::Playback;
