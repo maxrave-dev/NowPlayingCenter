@@ -245,11 +245,18 @@ public class WindowsJMTC extends JMTC {
                 lib.addMusicGenre(new WString(genre));
             }
             if (((JMTCMusicProperties) mediaProperties).art != null) {
-                lib.setThumbnail(new WString(((JMTCMusicProperties) mediaProperties).art.toURI().toString()));
-                while (!lib.thumbnailLoaded()){
+                // GetFileFromPathAsync in the native adapter expects a Win32 path,
+                // not the "file:/C:/..." form produced by File.toURI().
+                lib.setThumbnail(new WString(((JMTCMusicProperties) mediaProperties).art.getAbsolutePath()));
+                // Bounded wait: the native side now always sets the flag, but if the
+                // async load stalls the caller must not spin forever.
+                long deadline = System.nanoTime() + 2_000_000_000L;
+                while (!lib.thumbnailLoaded() && System.nanoTime() < deadline) {
                     try {
                         Thread.sleep(1);
                     } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        break;
                     }
                 }
             }

@@ -1,0 +1,63 @@
+# Builds SMTCAdapter.dll (x86 + x64) on a Windows runner and commits the
+# refreshed binaries into jmtc/src/main/resources/, so publishing the jar
+# (publishToMavenLocal / publishToMavenCentral) can run from any OS.
+#
+# Triggers: manual (Run workflow) or any push to master touching the C++
+# sources. The auto-commit only touches resources/*.dll, which is outside the
+# paths filter below — no self-retrigger loop.
+name: Build SMTCAdapter DLL
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths:
+      - 'jmtc/src/main/sources/**'
+      - '.github/workflows/build-smtc-dll.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  build-dll:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      # SolutionDir is passed explicitly because the .vcxproj computes
+      # OutDir as $(SolutionDir)\bin\$(Configuration)\<arch>\ and no .sln
+      # exists in the repo — this reproduces the same bin/ layout the Gradle
+      # copy tasks (copy_x64_release / copy_x86_release) expect.
+      - name: Build x64 (Release)
+        run: MSBuild.exe jmtc\src\main\sources\SMTCAdapter.vcxproj -m /p:Platform=x64 /p:Configuration=Release "/p:SolutionDir=${{ github.workspace }}\jmtc\src\main\sources\"
+
+      - name: Build x86 (Release)
+        run: MSBuild.exe jmtc\src\main\sources\SMTCAdapter.vcxproj -m /p:Platform=Win32 /p:Configuration=Release "/p:SolutionDir=${{ github.workspace }}\jmtc\src\main\sources\"
+
+      - name: Copy DLLs into JNA resource folders
+        run: |
+          Copy-Item jmtc\src\main\sources\bin\Release\x64\SMTCAdapter.dll jmtc\src\main\resources\win32-x86-64\SMTCAdapter.dll -Force
+          Copy-Item jmtc\src\main\sources\bin\Release\x86\SMTCAdapter.dll jmtc\src\main\resources\win32-x86\SMTCAdapter.dll -Force
+
+      - name: Upload DLL artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SMTCAdapter-dll
+          path: |
+            jmtc/src/main/resources/win32-x86-64/SMTCAdapter.dll
+            jmtc/src/main/resources/win32-x86/SMTCAdapter.dll
+
+      - name: Commit rebuilt DLLs
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add jmtc/src/main/resources/win32-x86/SMTCAdapter.dll jmtc/src/main/resources/win32-x86-64/SMTCAdapter.dll
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(jmtc): rebuild SMTCAdapter.dll from CI"
+            git push
+          fi
