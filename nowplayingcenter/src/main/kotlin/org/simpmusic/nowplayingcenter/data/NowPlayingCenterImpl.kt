@@ -5,6 +5,7 @@ import kotlinx.coroutines.withContext
 import org.simpmusic.nowplayingcenter.domain.NowPlayingCenter
 import io.github.selemba1000.JMTC
 import io.github.selemba1000.JMTCEnabledButtons
+import io.github.selemba1000.JMTCMediaType
 import io.github.selemba1000.JMTCMusicProperties
 import io.github.selemba1000.JMTCPlayingState
 import io.github.selemba1000.JMTCTimelineProperties
@@ -32,6 +33,10 @@ internal class NowPlayingCenterJmtcImpl(
             }.getOrNull()
         }
         withContext(jmtcDispatcher) {
+            // Windows SMTC requires the media Type to be set BEFORE MusicProperties;
+            // otherwise the title/artist are dropped and only the app name shows.
+            // (Microsoft: "set the type of media... Then populate MusicProperties".)
+            control.mediaType = JMTCMediaType.Music
             control.mediaProperties = JMTCMusicProperties(
                 title,
                 artist,
