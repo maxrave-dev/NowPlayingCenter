@@ -10,6 +10,7 @@ import io.github.selemba1000.JMTCMusicProperties
 import io.github.selemba1000.JMTCPlayingState
 import io.github.selemba1000.JMTCTimelineProperties
 import org.simpmusic.nowplayingcenter.domain.ImageLoader
+import java.io.File
 
 internal class NowPlayingCenterJmtcImpl(
     private val control: JMTC,
@@ -18,6 +19,8 @@ internal class NowPlayingCenterJmtcImpl(
     private val jmtcDispatcher: CoroutineDispatcher,
 ): NowPlayingCenter {
     private val imageLoader = ImageLoader()
+    private var artworkFile: File? = null
+    private var artworkUrl: String? = null
 
     override suspend fun setNowPlaying(
         title: String,
@@ -26,12 +29,19 @@ internal class NowPlayingCenterJmtcImpl(
         artworkUrl: String?
     ) {
         // Artwork download stays on the caller's context; only native JMTC
-        // calls hop onto the confined thread.
-        val artworkFile = artworkUrl?.let { url ->
-            runCatching {
-                imageLoader.loadImage(url)
-            }.getOrNull()
-        }
+        // calls hop onto the confined thread. Reuse the file for the same URL
+        // and delete the previous one once the new metadata is in place, so a
+        // long session does not leave one temporary cover per song in /tmp.
+        val previousArtwork = artworkFile
+        val nextArtwork =
+            when {
+                artworkUrl == null -> null
+                artworkUrl == this.artworkUrl && previousArtwork?.isFile == true -> previousArtwork
+                else ->
+                    runCatching {
+                        imageLoader.loadImage(artworkUrl).also { it.deleteOnExit() }
+                    }.getOrNull()
+            }
         withContext(jmtcDispatcher) {
             // Windows SMTC requires the media Type to be set BEFORE MusicProperties;
             // otherwise the title/artist are dropped and only the app name shows.
@@ -45,9 +55,14 @@ internal class NowPlayingCenterJmtcImpl(
                 arrayOf<String>(),
                 0,
                 0,
-                artworkFile
+                nextArtwork
             )
             control.updateDisplay()
+        }
+        artworkFile = nextArtwork
+        this.artworkUrl = if (nextArtwork != null) artworkUrl else null
+        if (previousArtwork != null && previousArtwork != nextArtwork) {
+            runCatching { previousArtwork.delete() }
         }
     }
 

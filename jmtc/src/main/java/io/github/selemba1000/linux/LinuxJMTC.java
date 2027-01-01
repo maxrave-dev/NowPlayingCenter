@@ -274,6 +274,8 @@ public class LinuxJMTC extends JMTC implements MPRISPlayer2, MPRISPlayer2Player,
                 Metadata.setAt(
                         "mpris:artUrl", ((JMTCMusicProperties) mediaProperties).art.toURI().toString()
                 );
+            } else {
+                Metadata.removeAt("mpris:artUrl");
             }
         }
     }
